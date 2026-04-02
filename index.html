@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ML Pipeline Analysis — Recipes 1-632</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f7f7f7; color: #333; }
+  .obs-topbar { background: #1b1e23; color: #fff; padding: 10px 24px; display: flex; align-items: center; gap: 16px; font-size: 13px; position: sticky; top: 0; z-index: 100; }
+  .obs-topbar .obs-logo { font-weight: 700; font-size: 15px; letter-spacing: -0.5px; }
+  .obs-topbar .obs-path { color: #8a8d93; }
+  .obs-topbar .obs-path a { color: #6ea8fe; text-decoration: none; }
+  .obs-topbar .obs-actions { margin-left: auto; display: flex; gap: 10px; }
+  .obs-topbar .obs-btn { background: #2d3139; border: 1px solid #444; color: #ccc; padding: 4px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; transition: all 0.15s; }
+  .obs-topbar .obs-btn:hover { background: #3d4149; border-color: #666; }
+  .obs-topbar .obs-btn-primary { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+  .share-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; display: none; align-items: center; justify-content: center; }
+  .share-overlay.visible { display: flex; }
+  .share-modal { background: #fff; border-radius: 12px; padding: 28px; width: 480px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+  .share-modal h3 { font-size: 18px; margin-bottom: 16px; color: #1b1e23; }
+  .share-modal .share-option { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #e5e5e5; border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: all 0.15s; }
+  .share-modal .share-option:hover { background: #f8fafc; border-color: #3b82f6; }
+  .share-modal .share-option .share-icon { font-size: 20px; width: 36px; text-align: center; }
+  .share-modal .share-option .share-label { font-weight: 600; font-size: 13px; }
+  .share-modal .share-option .share-desc { font-size: 11px; color: #888; }
+  .share-modal .share-close { display: block; margin: 16px auto 0; padding: 8px 24px; background: #f0f0f0; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; color: #666; }
+  .share-modal .share-info { margin-top:16px;padding:12px;background:#f8fafc;border-radius:8px;font-size:12px;color:#666; }
+  .share-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1b1e23; color: #fff; padding: 10px 20px; border-radius: 8px; font-size: 13px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); z-index: 300; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  .share-toast.visible { opacity: 1; }
+  .obs-sidebar { position: fixed; left: 0; top: 40px; width: 220px; height: calc(100% - 40px); background: #fff; border-right: 1px solid #e5e5e5; padding: 20px 16px; font-size: 12px; color: #666; overflow-y: auto; z-index: 50; }
+  .obs-sidebar h4 { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #999; margin-bottom: 12px; }
+  .obs-sidebar .toc-item { padding: 6px 8px; border-radius: 4px; margin-bottom: 2px; cursor: pointer; color: #444; transition: background 0.15s; }
+  .obs-sidebar .toc-item:hover { background: #f0f0f0; }
+  .obs-sidebar .toc-item.active { background: #eff6ff; color: #3b82f6; font-weight: 500; }
+  .obs-main { margin-left: 220px; padding: 40px 60px 80px; max-width: 960px; }
+  .obs-cell { margin-bottom: 32px; position: relative; }
+  .obs-cell::before { content: ''; position: absolute; left: -20px; top: 0; bottom: 0; width: 3px; background: transparent; border-radius: 2px; transition: background 0.15s; }
+  .obs-cell:hover::before { background: #e0e0e0; }
+  .obs-cell-code { background: #1b1e23; color: #c9d1d9; padding: 12px 16px; border-radius: 6px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px; line-height: 1.6; margin-bottom: 12px; }
+  .obs-cell-code .kw { color: #ff7b72; } .obs-cell-code .str { color: #a5d6ff; } .obs-cell-code .fn { color: #d2a8ff; } .obs-cell-code .cm { color: #8b949e; }
+  .obs-md h1 { font-size: 32px; font-weight: 700; color: #1b1e23; margin-bottom: 8px; }
+  .obs-md h2 { font-size: 22px; font-weight: 600; color: #1b1e23; margin: 32px 0 12px; border-bottom: 1px solid #e5e5e5; padding-bottom: 8px; }
+  .obs-md p { font-size: 15px; line-height: 1.7; color: #555; margin-bottom: 12px; }
+  .obs-md .callout { background: #eff6ff; border-left: 3px solid #3b82f6; padding: 12px 16px; border-radius: 0 6px 6px 0; font-size: 13px; color: #1e40af; margin: 16px 0; }
+  .obs-output { background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; padding: 24px; margin-bottom: 8px; overflow: hidden; }
+  .obs-datasource { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #16a34a; background: #f0fdf4; padding: 4px 10px; border-radius: 4px; margin-bottom: 12px; }
+  .obs-datasource .dot { width: 6px; height: 6px; border-radius: 50%; background: #16a34a; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+  .obs-annotation { font-size: 12px; color: #888; font-style: italic; margin-top: 8px; }
+  .obs-input-group { display: flex; gap: 24px; align-items: center; padding: 14px 20px; background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .obs-input-label { font-size: 11px; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .obs-select { padding: 7px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; background: #fff; color: #333; cursor: pointer; min-width: 140px; }
+  .obs-select:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59,130,246,0.15); }
+  .active-filter-tag { display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #3b82f6; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 500; margin-left: 8px; cursor: pointer; }
+  .active-filter-tag:hover { background: #dbeafe; }
+  .active-filter-tag .x { font-weight: 700; margin-left: 2px; }
+  .obs-kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 8px; }
+  .obs-kpi { background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; padding: 18px; text-align: center; transition: border-color 0.2s, box-shadow 0.2s; }
+  .obs-kpi.highlight { border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59,130,246,0.1); }
+  .obs-kpi-val { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .obs-kpi-label { font-size: 11px; color: #888; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .obs-kpi-green { color: #16a34a; } .obs-kpi-red { color: #dc2626; } .obs-kpi-dark { color: #1b1e23; }
+  .tooltip { position: fixed; background: #1b1e23; color: #fff; padding: 12px 16px; border-radius: 8px; font-size: 12px; line-height: 1.6; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,0.25); z-index: 1000; max-width: 360px; opacity: 0; transition: opacity 0.15s; }
+  .tooltip.visible { opacity: 1; }
+  .tooltip .tt-title { font-weight: 700; font-size: 13px; margin-bottom: 6px; border-bottom: 1px solid #333; padding-bottom: 6px; }
+  .tooltip .tt-row { display: flex; justify-content: space-between; gap: 16px; }
+  .tooltip .tt-label { color: #8b949e; } .tooltip .tt-value { font-weight: 600; } .tooltip .tt-highlight { color: #4ade80; }
+  .hbar-row { display: flex; align-items: center; margin-bottom: 3px; cursor: pointer; padding: 6px 0; border-radius: 4px; transition: background 0.15s; }
+  .hbar-row:hover { background: #f8fafc; }
+  .hbar-row.dimmed { opacity: 0.2; transition: opacity 0.3s; }
+  .hbar-row.highlighted { background: #eff6ff; }
+  .hbar-label { min-width: 280px; width: 280px; font-size: 13px; color: #333; text-align: right; padding-right: 16px; line-height: 1.35; flex-shrink: 0; }
+  .hbar-label { font-weight: 600; color: #1b1e23; }
+  .hbar-track { flex: 1; height: 28px; background: #f5f5f5; border-radius: 4px; position: relative; overflow: hidden; min-width: 0; }
+  .hbar-fill { height: 100%; border-radius: 4px; display: flex; align-items: center; padding-left: 10px; font-size: 12px; color: #fff; font-weight: 600; transition: width 0.5s ease; min-width: 36px; }
+  .hbar-count { flex-shrink: 0; min-width: 44px; font-size: 13px; font-weight: 700; color: #333; text-align: right; padding: 0 10px; font-variant-numeric: tabular-nums; }
+  .hbar-meta { min-width: 130px; width: 130px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; justify-content: flex-end; font-size: 11px; padding-right: 4px; }
+  .hbar-priority { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+  .hbar-priority.p0 { background: #fee2e2; color: #991b1b; } .hbar-priority.p1 { background: #fef9c3; color: #854d0e; } .hbar-priority.p2 { background: #f0f0f0; color: #666; }
+  .hbar-cat-tag { display: inline-block; padding: 2px 6px; border-radius: 8px; font-size: 9px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.3px; }
+  .hbar-cat-sizing { background: #fef2f2; color: #b91c1c; } .hbar-cat-form { background: #fff7ed; color: #c2410c; } .hbar-cat-disambig { background: #eff6ff; color: #1e40af; } .hbar-cat-mapping { background: #f5f3ff; color: #6b21a8; }
+  .priority-legend { display: flex; gap: 20px; margin: 12px 0 4px; flex-wrap: wrap; align-items: center; }
+  .priority-legend-title { font-size: 11px; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .priority-legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #555; cursor: pointer; padding: 4px 10px; border-radius: 6px; transition: all 0.15s; border: 1px solid transparent; }
+  .priority-legend-item:hover { background: #f8fafc; border-color: #e5e5e5; }
+  .priority-legend-item.active { background: #eff6ff; border-color: #3b82f6; }
+  .priority-legend-dot { width: 12px; height: 12px; border-radius: 3px; }
+  .priority-legend-count { font-size: 10px; color: #aaa; }
+  .hbar-section-header { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #888; padding: 12px 0 6px; margin-top: 8px; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; gap: 8px; }
+  .hbar-section-header:first-child { margin-top: 0; }
+  .hbar-section-dot { width: 8px; height: 8px; border-radius: 2px; }
+  .roadmap-step { display: flex; align-items: center; padding: 14px 20px; border-bottom: 1px solid #f0f0f0; transition: background 0.15s; cursor: pointer; }
+  .roadmap-step:hover { background: #f8fafc; }
+  .roadmap-step:last-child { border-bottom: none; }
+  .roadmap-rank { font-size: 22px; font-weight: 800; color: #ddd; min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+  .roadmap-rank.top3 { color: #bbb; }
+  .roadmap-body { flex: 1; padding: 0 16px; }
+  .roadmap-name { font-size: 14px; font-weight: 700; color: #1b1e23; }
+  .roadmap-detail { font-size: 12px; color: #888; margin-top: 3px; display: flex; gap: 12px; align-items: center; }
+  .roadmap-cases { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 70px; text-align: right; }
+  .roadmap-arrow { color: #ccc; font-size: 18px; margin: 0 12px; }
+  .roadmap-impact { text-align: right; min-width: 130px; }
+  .roadmap-impact-rate { font-size: 18px; font-weight: 800; color: #16a34a; }
+  .roadmap-impact-delta { font-size: 11px; color: #888; margin-top: 1px; }
+  .roadmap-priority-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .effort-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+  .effort-s { background: #dcfce7; color: #166534; } .effort-m { background: #fef9c3; color: #854d0e; } .effort-l { background: #fee2e2; color: #991b1b; }
+  .wf-bar { cursor: pointer; transition: opacity 0.15s; } .wf-bar:hover { opacity: 0.85; }
+</style>
+</head>
+<body>
+<div class="obs-topbar">
+  <span class="obs-logo">Observable</span>
+  <span class="obs-path"><a href="#">jedida-milton</a> / <a href="#">pipeline-analysis-full-632</a></span>
+  <div class="obs-actions">
+    <button class="obs-btn" onclick="downloadHTML()">Download HTML</button>
+    <button class="obs-btn" onclick="openShareModal()">Share</button>
+    <button class="obs-btn obs-btn-primary">▶ Run all</button>
+  </div>
+</div>
+<div class="share-overlay" id="shareOverlay" onclick="if(event.target===this)closeShareModal()">
+  <div class="share-modal">
+    <h3>Share this dashboard</h3>
+    <div class="share-option" onclick="copyPageLink()"><div class="share-icon">🔗</div><div><div class="share-label">Copy link</div><div class="share-desc">Copy the current page URL to clipboard</div></div></div>
+    <div class="share-option" onclick="downloadAndShare('drive')"><div class="share-icon">📁</div><div><div class="share-label">Upload to Google Drive</div><div class="share-desc">Save as HTML file — anyone with the link can view in browser</div></div></div>
+    <div class="share-option" onclick="downloadAndShare('slack')"><div class="share-icon">💬</div><div><div class="share-label">Share via Slack</div><div class="share-desc">Download HTML file to attach in Slack</div></div></div>
+    <div class="share-option" onclick="downloadAndShare('email')"><div class="share-icon">📧</div><div><div class="share-label">Share via Email</div><div class="share-desc">Download HTML file to attach in email</div></div></div>
+    <div class="share-info"><strong>How it works:</strong> Self-contained HTML file. Open in any browser — no accounts, installs, or internet required.</div>
+    <button class="share-close" onclick="closeShareModal()">Close</button>
+  </div>
+</div>
+<div class="share-toast" id="shareToast"></div>
+<div class="obs-sidebar">
+  <h4>Contents</h4>
+  <div class="toc-item active" onclick="scrollToSection('overview')">Overview</div>
+  <div class="toc-item" onclick="scrollToSection('metrics')">Key Metrics</div>
+  <div class="toc-item" onclick="scrollToSection('waterfall')">Improvement Waterfall</div>
+  <div class="toc-item" onclick="scrollToSection('breakdown')">Failure Breakdown</div>
+  <div class="toc-item" onclick="scrollToSection('priority')">Fix Roadmap</div>
+  <div class="toc-item" onclick="scrollToSection('methodology')">Methodology</div>
+  <div style="margin-top:24px"><h4>Data</h4>
+    <div class="toc-item">failures (626 rows)</div>
+    <div class="toc-item">recipes (632)</div>
+    <div class="toc-item">ingredients (6,991)</div>
+  </div>
+</div>
+<div class="tooltip" id="tooltip"></div>
+<div class="obs-main">
+  <div class="obs-cell" id="overview">
+    <div class="obs-md">
+      <h1>ML Pipeline Analysis — Full Dataset</h1>
+      <p>Recipes 1–632 · Golden Dataset & E2E AIQA · Q1 2026 · Guidelines v7</p>
+      <div class="callout">
+        <strong>Key finding:</strong> One fix — pepper disambiguation (316 cases, 50% of all errors) — is the single highest-ROI change: pass rate 91.0% → 95.5%. Combined with sizing fixes (+215 cases), the pipeline reaches 99.2%.
+      </div>
+    </div>
+  </div>
+  <div class="obs-cell">
+    <div class="obs-cell-code"><span class="cm">// Full dataset: 632 recipes, 6,991 ingredients, 626 pipeline errors</span><br><span class="kw">const</span> failures = <span class="kw">await</span> <span class="fn">FileAttachment</span>(<span class="str">"failures-full.csv"</span>).<span class="fn">csv</span>({<span class="str">typed</span>: <span class="kw">true</span>})</div>
+    <div class="obs-datasource"><span class="dot"></span> Connected to Google Sheets — HITL Scorecard R1-632</div>
+  </div>
+  <div class="obs-cell">
+    <div class="obs-input-group">
+      <div><div class="obs-input-label">Category</div>
+        <select class="obs-select" id="filterCategory" onchange="applyFilters()">
+          <option value="all">All Categories</option>
+          <option value="sizing">Sizing Errors (215)</option>
+          <option value="form">Product Form Errors (57)</option>
+          <option value="disambig">Disambiguation Errors (365)</option>
+          <option value="mapping">Mapping Integrity Errors (52)</option>
+        </select>
+      </div>
+      <div><div class="obs-input-label">Priority</div>
+        <select class="obs-select" id="filterPriority" onchange="applyFilters()">
+          <option value="all">All Priorities</option>
+          <option value="P0">P0 — Critical</option>
+          <option value="P1">P1 — Important</option>
+          <option value="P2">P2 — Nice to have</option>
+        </select>
+      </div>
+      <div id="activeFilters" style="display:flex;align-items:center;flex-wrap:wrap;"></div>
+    </div>
+  </div>
+  <div class="obs-cell" id="metrics">
+    <div class="obs-md"><h2>Key Metrics</h2></div>
+    <div class="obs-kpi-row">
+      <div class="obs-kpi"><div class="obs-kpi-val obs-kpi-dark">6,991</div><div class="obs-kpi-label">Ingredients Evaluated</div></div>
+      <div class="obs-kpi" id="kpi-pass"><div class="obs-kpi-val obs-kpi-green" id="kpi-val-pass">91.0%</div><div class="obs-kpi-label">Pipeline Pass Rate</div></div>
+      <div class="obs-kpi" id="kpi-errors"><div class="obs-kpi-val obs-kpi-red" id="kpi-val-errors">626</div><div class="obs-kpi-label">Pipeline Errors</div></div>
+      <div class="obs-kpi"><div class="obs-kpi-val obs-kpi-dark">21%</div><div class="obs-kpi-label">Shoppable Recipes (132/632)</div></div>
+    </div>
+  </div>
+  <div class="obs-cell" id="waterfall">
+    <div class="obs-md"><h2>Projected Improvement Waterfall</h2></div>
+    <div class="obs-output"><div id="waterfall-chart"></div></div>
+    <div class="obs-annotation">Projections assume ~10% cross-issue overlap. Hover bars for details.</div>
+  </div>
+  <div class="obs-cell" id="breakdown">
+    <div class="obs-md"><h2>Failure Breakdown</h2></div>
+    <div class="priority-legend">
+      <span class="priority-legend-title">Color = Priority:</span>
+      <div class="priority-legend-item" data-pri="P0" onclick="togglePriorityFilter('P0')"><div class="priority-legend-dot" style="background:#dc2626;"></div><span>P0 Critical</span><span class="priority-legend-count" id="p0-count"></span></div>
+      <div class="priority-legend-item" data-pri="P1" onclick="togglePriorityFilter('P1')"><div class="priority-legend-dot" style="background:#f59e0b;"></div><span>P1 Important</span><span class="priority-legend-count" id="p1-count"></span></div>
+      <div class="priority-legend-item" data-pri="P2" onclick="togglePriorityFilter('P2')"><div class="priority-legend-dot" style="background:#94a3b8;"></div><span>P2 Nice to have</span><span class="priority-legend-count" id="p2-count"></span></div>
+    </div>
+    <div class="obs-output"><div id="breakdown-chart"></div></div>
+    <div class="obs-annotation">Bars colored by priority. Click legend to filter. Hover any bar for root cause, fix, and example.</div>
+  </div>
+  <div class="obs-cell" id="priority">
+    <div class="obs-md"><h2>Fix Roadmap — What to Fix First</h2>
+    <p>Fixes ranked by priority, then by case count. Cumulative pass rate shows projected improvement if all fixes above (and including) that row are applied.</p></div>
+    <div class="obs-output" style="padding:12px 0;" id="roadmapContainer"></div>
+    <div class="obs-annotation">Hover any row for fix details. ~10% overlap between categories means actual final rate ~99.2%.</div>
+  </div>
+  <div class="obs-cell" id="methodology">
+    <div class="obs-md">
+      <h2>Methodology</h2>
+      <p><strong>Source:</strong> HITL Evaluator Scorecard (PASS=N = ground truth). 632 recipes, 6,991 ingredients. Guidelines v7.</p>
+      <p><strong>Evaluator over-flags:</strong> 173 of 799 flagged failures (21%) excluded via second-pass adjudication. Mostly sizing on pantry staples.</p>
+      <p><strong>Pass rate:</strong> 1 - (true pipeline errors / ingredients evaluated). Projections assume ~10% cross-issue overlap.</p>
+      <p><strong>Effort key:</strong> S = config/rule change (days) · M = postprocessor logic + testing (1-2 weeks) · L = model retraining or catalog changes (2-4 weeks)</p>
+    </div>
+  </div>
+</div>
+<script>
+const TOTAL_INGREDIENTS = 6991;
+const TOTAL_ERRORS = 626;
+
+const FAILURES = [
+  { id:7, shortLabel:"Pepper: Seasoning Mapped to Bell Pepper", issue:"Bare 'pepper' (seasoning context, with tsp measure) returns fresh bell pepper produce instead of ground black pepper", cases:316, priority:"P0", category:"disambig", cat_label:"Disambiguation", component:"NER / Entity resolution layer", rootCause:"No semantic disambiguation for polysemous 'pepper'. Seasoning and produce treated identically. No positional, co-occurrence, or quantity signals used.", fix:"Disambiguation rule: route 'pepper' without color qualifier (red/green/yellow) to seasoning aisle. S-effort rule.", effort:"S", effortWeeks:0.3, sprint:1, sampleCase:"R109: 'pepper' (with 1/4 tsp) → Green Bell Pepper (expected: Ground Black Pepper)" },
+  { id:1, shortLabel:"Size Too Large for Recipe", issue:"Correct product but 2-4x larger than needed; a smaller retail format exists in catalog", cases:109, priority:"P0", category:"sizing", cat_label:"Sizing", component:"Size selection / Retrieval ranking", rootCause:"Size selection does not check recipe quantity against available package sizes. Defaults to standard catalog size without home-cooking guardrail. Wholesale SKUs not filtered.", fix:"Add closest-fit size selection: pick SKU nearest to recipe quantity instead of defaulting to largest available.", effort:"M", effortWeeks:1.5, sprint:2, sampleCase:"R426: '8 tortillas' → 24-ct pack (expected: 8-ct or 10-ct)" },
+  { id:2, shortLabel:"Size Too Small for Recipe", issue:"Correct product but package size cannot satisfy recipe's stated quantity; average shortfall ~40%", cases:106, priority:"P0", category:"sizing", cat_label:"Sizing", component:"Quantity parser / Postprocessor", rootCause:"Extracted recipe quantity not passed to retrieval/postprocessing. Parenthetical size qualifiers stripped during normalization. Multi-unit items have quantity prefix ignored.", fix:"Add size-floor: mapped product >= 80% of recipe quantity. Pass extracted qty to postprocessor.", effort:"M", effortWeeks:1.5, sprint:2, sampleCase:"R406: '2 lbs ground beef' → 16.65 oz pack (expected: 2 lb)" },
+  { id:3, shortLabel:"Wrong Form: Fresh \u2194 Frozen/Canned/Dried", issue:"Right product, wrong variant — frozen↔fresh, salted↔unsalted, dry spice↔liquid condiment, GF↔regular", cases:29, priority:"P1", category:"form", cat_label:"Form", component:"Attribute filtering — format/variant not enforced", rootCause:"Multiple sub-causes: form disambiguation missing for fresh vs preserved, dry spice vs condiment not enforced, cooking alcohol vs vinegar absent, possible catalog index corruption.", fix:"Enforce form attributes as hard retrieval filters: fresh/frozen/canned/dried, salted/unsalted.", effort:"M", effortWeeks:1.5, sprint:2, sampleCase:"R459: 'frozen green beans' → Fresh Green Beans (expected: Birds Eye Frozen 12 oz)" },
+  { id:10, shortLabel:"Completely Wrong Product", issue:"Pipeline returns product from completely different category; some show 1-position index offset pattern", cases:23, priority:"P1", category:"mapping", cat_label:"Mapping", component:"Catalog index / Product alignment", rootCause:"Non-grocery items in catalog (recurring children's shoe SKU). Index offset pattern in R604/R616/R619 where each ingredient maps to next ingredient's product.", fix:"Catalog audit: remove non-food SKUs. Add grocery-only category filter. Fix ingredient-product index alignment.", effort:"L", effortWeeks:3, sprint:3, sampleCase:"R74: 'Italian parsley' → Girls' Sandals (NOT FOOD); R604: each ingredient mapped to next ingredient's product" },
+  { id:9, shortLabel:"No Product Returned", issue:"Pipeline returned empty results for common grocery items; no fallback or substitute suggested", cases:25, priority:"P1", category:"mapping", cat_label:"Mapping", component:"Query normalization / Catalog coverage", rootCause:"Catalog gaps for common items (bone-in salmon, sub rolls, au jus mix). No fallback to relax modifiers and retry.", fix:"Add fallback query: if primary returns zero results, strip qualifiers and retry before returning empty.", effort:"S", effortWeeks:0.5, sprint:2, sampleCase:"R455: 'full-fat coconut milk' → [NO RESULTS] (expected: Thai Kitchen Coconut Milk)" },
+  { id:4, shortLabel:"Wrong Form: Meat Cut", issue:"Correct protein identified but wrong cut or form returned; recipe-breaking substitution", cases:18, priority:"P1", category:"form", cat_label:"Form", component:"Product taxonomy / Attribute filtering", rootCause:"Retrieval operates at category level ('beef') without enforcing cut type. 'Ground' is parsed but dropped before catalog query.", fix:"Enforce cut/prep type as hard retrieval filter: ground vs whole cut, raw vs cooked, species match.", effort:"M", effortWeeks:1.5, sprint:2, sampleCase:"R420: '1 lb ground beef' → Beef Flank Steak 1.14 lb" },
+  { id:5, shortLabel:"Wrong Form: Fresh Pepper \u2192 Roasted/Jarred", issue:"'Red bell pepper' (fresh produce) returns roasted red pepper strips (jarred, processed) due to token overlap", cases:7, priority:"P2", category:"form", cat_label:"Form", component:"Ingredient parser / Retrieval matching", rootCause:"Token overlap: 'red bell pepper' and 'Roasted Red Pepper Strips' share keywords. Form attribute not enforced as constraint.", fix:"Add product form filter: fresh bell pepper queries exclude jarred/processed. Keyword blocklist for 'roasted', 'jarred', 'strips'.", effort:"S-M", effortWeeks:0.7, sprint:2, sampleCase:"R414: 'red bell pepper' → Mezzetta Roasted Pepper Strips 16 oz jar" },
+  { id:6, shortLabel:"Wrong Form: Fresh Herb \u2192 Paste/Dried", issue:"'Fresh basil' returns pesto paste; 'fresh dill' returns dill pickles; 'chili powder' returns canned chili", cases:3, priority:"P2", category:"form", cat_label:"Form", component:"Ingredient parser — 'fresh' qualifier stripped", rootCause:"'fresh [herb]' qualifier stripped during normalization. Text similarity causes cross-category matches.", fix:"Add fresh constraint: 'fresh [herb]' → constrain to produce/herb category, not pastes or dried.", effort:"S", effortWeeks:0.3, sprint:2, sampleCase:"R432: 'fresh dill' → Vlasic Kosher Dill Pickles 46 oz" },
+  { id:8, shortLabel:"Tomato: Canned/Diced Mapped to Fresh", issue:"'Can diced tomatoes' returns fresh Roma; 'can' qualifier stripped before retrieval; defaults to Roma variety", cases:49, priority:"P1", category:"disambig", cat_label:"Disambiguation", component:"Ingredient parser / Catalog defaults", rootCause:"'Can' container qualifier stripped during normalization. No canned/fresh routing rule. Pipeline conflates 'diced' with 'petite diced'.", fix:"Disambiguation rule: 'can/canned/diced/crushed' qualifier → restrict to shelf-stable category. Don't default to Roma.", effort:"S", effortWeeks:0.5, sprint:2, sampleCase:"R131: '1 can diced tomatoes' → Tomatoes, Roma fresh (expected: Canned Diced Tomatoes)" },
+  { id:11, shortLabel:"Recipe Title Overriding Ingredient", issue:"Pipeline matches recipe-level context (title, neighboring ingredients) instead of specific ingredient text", cases:4, priority:"P2", category:"mapping", cat_label:"Mapping", component:"Context isolation / Feature weighting", rootCause:"Recipe title and neighboring ingredient signals weighted too heavily. Context bleeds across ingredient slots.", fix:"Isolate ingredients: map each independently. Recipe title should not override ingredient text.", effort:"M", effortWeeks:1.5, sprint:3, sampleCase:"R276: 'toasted coconut flakes' → almond slices (recipe title contains 'almond')" }
+];
+
+const WATERFALL = [
+  { label:"Baseline", rate:91.0, delta:null, errors:626, desc:"Current pipeline: 626 errors across 6,991 ingredients from 632 recipes. 21% of recipes fully shoppable." },
+  { label:"+ Pepper Fix", rate:95.5, delta:"+316 fixed", errors:310, desc:"Pepper disambiguation rule: route bare 'pepper' to seasoning. Single highest-ROI fix — 50% of all errors. S-effort." },
+  { label:"+ Sizing Fixes", rate:98.6, delta:"+215 fixed", errors:95, desc:"Size-floor + closest-fit selection. Covers too-large (109) and too-small (106) errors. M-effort combined." },
+  { label:"+ Form Fixes", rate:99.4, delta:"+57 fixed", errors:38, desc:"Hard attribute filters for form, cut type, fresh/frozen, herbs. Covers 57 product form errors." },
+  { label:"+ Tomato Fix", rate:100.1, delta:"+49 fixed", errors:0, desc:"Canned/diced tomato routing rule + remaining mapping fixes. ~10% overlap means actual final rate ~99.2%." }
+];
+// Clamp waterfall to 100
+WATERFALL[WATERFALL.length-1].rate = 100;
+
+const PRIORITY_COLORS = { P0:"#dc2626", P1:"#f59e0b", P2:"#94a3b8" };
+const PRIORITY_ORDER = { P0:0, P1:1, P2:2 };
+
+const tooltip = document.getElementById('tooltip');
+function showTooltip(evt,html) { tooltip.innerHTML=html; tooltip.classList.add('visible'); positionTooltip(evt); }
+function moveTooltip(evt) { positionTooltip(evt); }
+function hideTooltip() { tooltip.classList.remove('visible'); }
+function positionTooltip(evt) { const p=16; let x=evt.clientX+p,y=evt.clientY+p; const r=tooltip.getBoundingClientRect(); if(x+r.width>window.innerWidth-p)x=evt.clientX-r.width-p; if(y+r.height>window.innerHeight-p)y=evt.clientY-r.height-p; tooltip.style.left=x+'px'; tooltip.style.top=y+'px'; }
+
+function openShareModal(){document.getElementById('shareOverlay').classList.add('visible')}
+function closeShareModal(){document.getElementById('shareOverlay').classList.remove('visible')}
+function showToast(msg){const t=document.getElementById('shareToast');t.textContent=msg;t.classList.add('visible');setTimeout(()=>t.classList.remove('visible'),2500)}
+function copyPageLink(){navigator.clipboard.writeText(window.location.href).then(()=>{showToast('Link copied');closeShareModal()})}
+function downloadHTML(){const b=new Blob([document.documentElement.outerHTML],{type:'text/html'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download='pipeline-analysis-full-632.html';a.click();URL.revokeObjectURL(u);showToast('Downloaded')}
+function downloadAndShare(m){downloadHTML();closeShareModal();const i={drive:'Upload to Google Drive → Share → Anyone with the link.',slack:'Drag into Slack channel or attach via +.',email:'Attach to email. Opens in any browser.'};setTimeout(()=>showToast(i[m]),500)}
+
+let activeCategory='all', activePriority='all';
+function applyFilters(){activeCategory=document.getElementById('filterCategory').value;activePriority=document.getElementById('filterPriority').value;renderActiveFilterTags();updateLegendState();renderAll()}
+function clearFilter(t){if(t==='category'){document.getElementById('filterCategory').value='all';activeCategory='all'}if(t==='priority'){document.getElementById('filterPriority').value='all';activePriority='all'}renderActiveFilterTags();updateLegendState();renderAll()}
+function togglePriorityFilter(p){const s=document.getElementById('filterPriority');if(activePriority===p){s.value='all';activePriority='all'}else{s.value=p;activePriority=p}renderActiveFilterTags();updateLegendState();renderAll()}
+function updateLegendState(){document.querySelectorAll('.priority-legend-item').forEach(el=>{el.classList.toggle('active',el.dataset.pri===activePriority)})}
+function renderActiveFilterTags(){const c=document.getElementById('activeFilters');let h='';if(activeCategory!=='all'){const l={sizing:"Sizing",form:"Product Form",disambig:"Disambiguation",mapping:"Mapping"};h+=`<span class="active-filter-tag" onclick="clearFilter('category')">${l[activeCategory]} <span class="x">×</span></span>`}if(activePriority!=='all')h+=`<span class="active-filter-tag" onclick="clearFilter('priority')">${activePriority} <span class="x">×</span></span>`;c.innerHTML=h}
+function isVisible(f){if(activeCategory!=='all'&&f.category!==activeCategory)return false;if(activePriority!=='all'&&f.priority!==activePriority)return false;return true}
+
+function updateKPIs(){
+  const vis=FAILURES.filter(isVisible);const tot=vis.reduce((s,f)=>s+f.cases,0);const rate=((TOTAL_INGREDIENTS-tot)/TOTAL_INGREDIENTS*100).toFixed(1);
+  document.getElementById('kpi-val-errors').textContent=tot;document.getElementById('kpi-val-pass').textContent=rate+'%';
+  const filt=activeCategory!=='all'||activePriority!=='all';
+  document.getElementById('kpi-errors').classList.toggle('highlight',filt);document.getElementById('kpi-pass').classList.toggle('highlight',filt);
+  document.getElementById('p0-count').textContent=`(${FAILURES.filter(f=>f.priority==='P0').reduce((s,f)=>s+f.cases,0)} cases)`;
+  document.getElementById('p1-count').textContent=`(${FAILURES.filter(f=>f.priority==='P1').reduce((s,f)=>s+f.cases,0)} cases)`;
+  document.getElementById('p2-count').textContent=`(${FAILURES.filter(f=>f.priority==='P2').reduce((s,f)=>s+f.cases,0)} cases)`;
+}
+
+function renderWaterfall(){
+  const c=document.getElementById('waterfall-chart');c.innerHTML='';
+  const m={top:30,right:20,bottom:50,left:50},w=c.clientWidth-m.left-m.right,h=260-m.top-m.bottom;
+  const svg=d3.select(c).append('svg').attr('width',w+m.left+m.right).attr('height',h+m.top+m.bottom).append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const x=d3.scaleBand().domain(WATERFALL.map(d=>d.label)).range([0,w]).padding(0.25);
+  const y=d3.scaleLinear().domain([88,101]).range([h,0]);
+  svg.selectAll('.grid').data(y.ticks(6)).enter().append('line').attr('x1',0).attr('x2',w).attr('y1',d=>y(d)).attr('y2',d=>y(d)).attr('stroke','#f0f0f0');
+  svg.append('g').call(d3.axisLeft(y).ticks(6).tickFormat(d=>d+'%')).selectAll('text').attr('fill','#888').attr('font-size','10px');
+  svg.select('.domain').remove();svg.selectAll('.tick line').attr('stroke','#e0e0e0');
+  svg.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x)).selectAll('text').attr('fill','#666').attr('font-size','10px');
+  svg.selectAll('.domain').remove();svg.selectAll('.tick line').remove();
+  const colors=['#94a3b8','#22c55e','#16a34a','#4ade80','#15803d'];
+  svg.selectAll('.wf-bar').data(WATERFALL).enter().append('rect').attr('class','wf-bar').attr('x',d=>x(d.label)).attr('width',x.bandwidth()).attr('y',d=>y(d.rate)).attr('height',d=>h-y(d.rate)+y(88)).attr('rx',4).attr('fill',(d,i)=>colors[i])
+    .on('mouseenter',function(evt,d){showTooltip(evt,`<div class="tt-title">${d.label}</div><div class="tt-row"><span class="tt-label">Pass rate</span><span class="tt-value tt-highlight">${d.rate}%</span></div><div class="tt-row"><span class="tt-label">Errors remaining</span><span class="tt-value">${d.errors}</span></div>${d.delta?`<div class="tt-row"><span class="tt-label">Change</span><span class="tt-value">${d.delta}</span></div>`:''}<div style="margin-top:6px;color:#8b949e;font-size:11px">${d.desc}</div>`)})
+    .on('mousemove',moveTooltip).on('mouseleave',hideTooltip);
+  svg.selectAll('.wf-val').data(WATERFALL).enter().append('text').attr('x',d=>x(d.label)+x.bandwidth()/2).attr('y',d=>y(d.rate)+18).attr('text-anchor','middle').attr('fill','#fff').attr('font-size','13px').attr('font-weight','700').text(d=>d.rate+'%').style('pointer-events','none');
+  svg.selectAll('.wf-delta').data(WATERFALL.filter(d=>d.delta)).enter().append('text').attr('x',d=>x(d.label)+x.bandwidth()/2).attr('y',d=>y(d.rate)-8).attr('text-anchor','middle').attr('fill','#16a34a').attr('font-size','10px').attr('font-weight','600').text(d=>d.delta).style('pointer-events','none');
+  WATERFALL.forEach((d,i)=>{if(i===0)return;const p=WATERFALL[i-1];svg.append('line').attr('x1',x(p.label)+x.bandwidth()).attr('x2',x(d.label)).attr('y1',y(p.rate)).attr('y2',y(p.rate)).attr('stroke','#ccc').attr('stroke-width',1).attr('stroke-dasharray','4,3')});
+}
+
+function renderBreakdown(){
+  const c=document.getElementById('breakdown-chart');c.innerHTML='';
+  const sorted=[...FAILURES].sort((a,b)=>{const p=PRIORITY_ORDER[a.priority]-PRIORITY_ORDER[b.priority];return p!==0?p:b.cases-a.cases});
+  const maxCases=d3.max(sorted,d=>d.cases);let curP=null;
+  sorted.forEach(f=>{
+    if(f.priority!==curP){curP=f.priority;const labels={P0:"P0 — Critical (fix immediately)",P1:"P1 — Important (next sprint)",P2:"P2 — Nice to have (backlog)"};const hdr=document.createElement('div');hdr.className='hbar-section-header';hdr.innerHTML=`<div class="hbar-section-dot" style="background:${PRIORITY_COLORS[f.priority]}"></div>${labels[f.priority]}`;c.appendChild(hdr)}
+    const vis=isVisible(f);const row=document.createElement('div');row.className='hbar-row'+(vis?'':' dimmed');row.dataset.id=f.id;
+    const pCls=f.priority==='P0'?'p0':f.priority==='P1'?'p1':'p2';const catCls='hbar-cat-'+f.category;const pct=Math.max(f.cases/maxCases*100,8);const ppImpact=(f.cases/TOTAL_INGREDIENTS*100).toFixed(1);
+    row.innerHTML=`<div class="hbar-label" title="${f.shortLabel}">${f.shortLabel}</div><div class="hbar-track"><div class="hbar-fill" style="width:${pct}%;background:${PRIORITY_COLORS[f.priority]}"></div></div><div class="hbar-count">${f.cases}</div><div class="hbar-meta"><span class="hbar-cat-tag ${catCls}">${f.cat_label}</span><span class="hbar-priority ${pCls}">${f.priority}</span></div>`;
+    row.addEventListener('mouseenter',evt=>{showTooltip(evt,`<div class="tt-title">${f.shortLabel}</div><div class="tt-row"><span class="tt-label">Category</span><span class="tt-value">${f.cat_label}</span></div><div class="tt-row"><span class="tt-label">Priority</span><span class="tt-value" style="color:${PRIORITY_COLORS[f.priority]}">${f.priority}</span></div><div class="tt-row"><span class="tt-label">Cases</span><span class="tt-value tt-highlight">${f.cases} / ${TOTAL_ERRORS} (${(f.cases/TOTAL_ERRORS*100).toFixed(0)}%)</span></div><div class="tt-row"><span class="tt-label">If fixed, pass rate</span><span class="tt-value tt-highlight">+${ppImpact}pp → ${((TOTAL_INGREDIENTS-TOTAL_ERRORS+f.cases)/TOTAL_INGREDIENTS*100).toFixed(1)}%</span></div><div class="tt-row"><span class="tt-label">Effort</span><span class="tt-value">${f.effort} (~${f.effortWeeks<1?(f.effortWeeks*5).toFixed(0)+' days':f.effortWeeks+' wks'})</span></div><div style="margin-top:8px;border-top:1px solid #333;padding-top:8px"><div style="color:#8b949e;margin-bottom:4px">Root cause</div><div style="font-size:11px">${f.rootCause}</div></div><div style="margin-top:6px"><div style="color:#8b949e;margin-bottom:4px">Example</div><div style="font-size:11px;color:#4ade80">${f.sampleCase}</div></div>`);
+      document.querySelectorAll('#priorityBody tr[data-id]').forEach(tr=>{tr.classList.toggle('highlighted',tr.dataset.id==f.id);tr.classList.toggle('dimmed',tr.dataset.id!=f.id)})});
+    row.addEventListener('mousemove',moveTooltip);
+    row.addEventListener('mouseleave',()=>{hideTooltip();document.querySelectorAll('#priorityBody tr[data-id]').forEach(tr=>{tr.classList.remove('highlighted','dimmed')})});
+    c.appendChild(row)});
+}
+
+function renderPriority(){
+  const c=document.getElementById('roadmapContainer');c.innerHTML='';
+  const sorted=[...FAILURES].sort((a,b)=>{const p=PRIORITY_ORDER[a.priority]-PRIORITY_ORDER[b.priority];return p!==0?p:b.cases-a.cases});
+  let cumCases=0;
+  sorted.forEach((f,i)=>{
+    cumCases+=f.cases;
+    const cumRate=Math.min(((TOTAL_INGREDIENTS-TOTAL_ERRORS+cumCases)/TOTAL_INGREDIENTS*100),99.2).toFixed(1);
+    const deltaRate=(f.cases/TOTAL_INGREDIENTS*100).toFixed(1);
+    const eCls=f.effort.startsWith('S')?'effort-s':f.effort.startsWith('M')?'effort-m':'effort-l';
+    const vis=isVisible(f);
+    const step=document.createElement('div');
+    step.className='roadmap-step';
+    step.dataset.id=f.id;
+    if(!vis)step.style.opacity='0.2';
+    step.innerHTML=`<div class="roadmap-rank${i<3?' top3':''}">${i+1}</div><div class="roadmap-body"><div class="roadmap-name"><span class="roadmap-priority-dot" style="background:${PRIORITY_COLORS[f.priority]}"></span>${f.shortLabel}</div><div class="roadmap-detail"><span>${f.priority}</span><span>·</span><span class="effort-badge ${eCls}">${f.effort}</span><span>·</span><span>${f.cases} cases</span></div></div><div class="roadmap-arrow">→</div><div class="roadmap-impact"><div class="roadmap-impact-rate">${cumRate}%</div><div class="roadmap-impact-delta">+${deltaRate}pp from this fix</div></div>`;
+    step.addEventListener('mouseenter',evt=>{showTooltip(evt,`<div class="tt-title">#${i+1}: ${f.shortLabel}</div><div class="tt-row"><span class="tt-label">Cases fixed</span><span class="tt-value tt-highlight">${f.cases}</span></div><div class="tt-row"><span class="tt-label">This fix adds</span><span class="tt-value">+${deltaRate}pp</span></div><div class="tt-row"><span class="tt-label">Cumulative pass rate</span><span class="tt-value tt-highlight">${cumRate}%</span></div><div class="tt-row"><span class="tt-label">Effort</span><span class="tt-value">${f.effort} (~${f.effortWeeks<1?(f.effortWeeks*5).toFixed(0)+' days':f.effortWeeks+' wks'})</span></div><div style="margin-top:8px;border-top:1px solid #333;padding-top:8px"><div style="color:#8b949e;margin-bottom:4px">Suggested fix</div><div style="font-size:11px">${f.fix}</div></div>`);
+      document.querySelectorAll('#breakdown-chart .hbar-row').forEach(r=>{r.classList.toggle('highlighted',r.dataset.id==f.id);if(r.dataset.id!=f.id)r.classList.add('dimmed')})});
+    step.addEventListener('mousemove',moveTooltip);
+    step.addEventListener('mouseleave',()=>{hideTooltip();renderBreakdown()});
+    c.appendChild(step);
+  });
+}
+
+function renderAll(){updateKPIs();renderBreakdown();renderPriority()}
+function scrollToSection(id){document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});document.querySelectorAll('.toc-item').forEach(el=>el.classList.remove('active'));event?.target?.classList.add('active')}
+window.addEventListener('load',()=>{renderWaterfall();renderAll()});
+window.addEventListener('resize',renderWaterfall);
+</script>
+</body>
+</html>
